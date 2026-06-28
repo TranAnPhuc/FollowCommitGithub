@@ -1,4 +1,14 @@
-from bot.events import map_event
+from bot.events import event_kind, map_event
+
+
+def test_event_kind_mapping():
+    assert event_kind({"type": "PushEvent"}) == "push"
+    assert event_kind({"type": "WatchEvent"}) == "star"
+    assert event_kind({"type": "ForkEvent"}) == "fork"
+    assert event_kind({"type": "PullRequestEvent"}) == "pr"
+    assert event_kind({"type": "CreateEvent", "payload": {"ref_type": "branch"}}) == "branch"
+    assert event_kind({"type": "CreateEvent", "payload": {"ref_type": "repository"}}) == "repo"
+    assert event_kind({"type": "GollumEvent"}) is None
 
 
 def _ev(etype, payload, repo="alice/proj", actor="alice"):

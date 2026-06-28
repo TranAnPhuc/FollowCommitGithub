@@ -57,12 +57,31 @@ không phụ thuộc token nào để lưu state.
 5. Vào tab **Actions** → bật workflow → chạy tay `poll-github` để khởi tạo mốc.
 
 ## Lệnh Telegram
-| Lệnh | Tác dụng |
-|------|----------|
-| `/status` | trạng thái, last_seen_id |
-| `/repos` | repo đang tắt thông báo |
-| `/mute owner/repo` | tắt 1 repo |
-| `/unmute owner/repo` | bật lại |
+
+**Thông báo:** `/status` · `/settings` · `/test`
+
+**Lọc theo repo:** `/mute owner/repo` · `/unmute owner/repo` · `/repos` ·
+`/watch owner/repo` · `/unwatch owner/repo` · `/watchonly on|off`
+
+**Lọc theo loại:** `/mute_type <loại>` · `/unmute_type <loại>` · `/types`
+(loại: push, branch, tag, repo, delete, pr, issue, release, star, fork)
+
+**Giờ yên lặng:** `/quiet 22 7` (yên lặng 22h→7h giờ VN, dồn vào digest) ·
+`/quiet off`
+
+**Tài khoản (multi-user):** `/setup <github_pat>` · `/unregister`
+
+## Multi-user
+
+Mặc định chỉ **owner** (`TG_CHAT_ID`) hoạt động. Muốn cho người khác dùng:
+thêm secret `ALLOWED_CHAT_IDS` (danh sách chat_id, phân tách bằng dấu phẩy).
+Mỗi người `/setup <github_pat của họ>` để nhận thông báo GitHub của chính họ —
+ai cũng chỉ thấy hoạt động của mình.
+
+> ⚠️ Bot lưu PAT của user trong state (actions/cache). Khuyến nghị: để repo
+> **private**, mỗi người dùng PAT **chỉ-đọc** (fine-grained, read-only), và xóa
+> tin nhắn chứa PAT sau khi /setup. Đặt `ALLOW_PUBLIC_SIGNUP=true` (không khuyến
+> nghị) nếu muốn ai cũng tự đăng ký được.
 
 ## Bảo mật
 - `.env` đã được gitignore — **không bao giờ commit token**.

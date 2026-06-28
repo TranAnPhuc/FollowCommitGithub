@@ -34,6 +34,8 @@ jobs:
           TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
           GH_PAT: ${{ secrets.GH_PAT }}
           GH_USERNAME: ${{ secrets.GH_USERNAME }}
+          ALLOWED_CHAT_IDS: ${{ secrets.ALLOWED_CHAT_IDS }}
+          ALLOW_PUBLIC_SIGNUP: ${{ secrets.ALLOW_PUBLIC_SIGNUP }}
           STATE_BACKEND: local
         run: python -m bot.poll
       - name: Save state

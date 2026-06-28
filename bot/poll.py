@@ -1,4 +1,4 @@
-"""Entrypoint job `poll`: quét event mới + xử lý lệnh, gửi Telegram.
+"""Entrypoint job `poll`: quét event mới cho từng user + xử lý lệnh.
 
 Chạy bởi .github/workflows/poll.yml mỗi ~5 phút (hoặc local: python -m bot.poll).
 """
@@ -17,8 +17,9 @@ from .errors import (
     TelegramError,
 )
 from .events import map_event
+from .filtering import in_quiet_hours, should_notify
 from .github_client import GitHubClient
-from .state import State, StateStore
+from .state import State, StateStore, UserPrefs
 from .telegram import TelegramClient
 
 _DIGEST_CAP = 200  # tránh buffer phình vô hạn
@@ -27,10 +28,7 @@ _DIGEST_CAP = 200  # tránh buffer phình vô hạn
 def select_new_events(
     events: list[dict], last_seen_id: int
 ) -> tuple[list[dict], int]:
-    """Lọc event có id > last_seen_id, trả (theo thứ tự cũ->mới, last_seen mới).
-
-    GitHub trả id dạng chuỗi số; so sánh theo int. Bỏ qua event id không hợp lệ.
-    """
+    """Lọc event có id > last_seen_id, trả (theo thứ tự cũ->mới, last_seen mới)."""
     valid: list[tuple[int, dict]] = []
     for ev in events:
         raw = ev.get("id")
@@ -38,7 +36,7 @@ def select_new_events(
             valid.append((int(raw), ev))
         except (TypeError, ValueError):
             continue
-    valid.sort(key=lambda x: x[0])  # cũ -> mới
+    valid.sort(key=lambda x: x[0])
     new = [ev for eid, ev in valid if eid > last_seen_id]
     max_id = max((eid for eid, _ in valid), default=last_seen_id)
     return new, max_id
@@ -50,37 +48,44 @@ def _handle_commands(tg: TelegramClient, state: State, config: Config) -> None:
     except TelegramError as exc:
         print(f"[warn] getUpdates lỗi, bỏ qua lệnh lần này: {exc}")
         return
-    for reply in process_updates(updates, state, config.tg_chat_id):
-        tg.send_message(reply)
+    for chat_id, reply in process_updates(updates, state, config):
+        try:
+            tg.send_message(reply, to=chat_id)
+        except TelegramError as exc:
+            print(f"[warn] không gửi được reply tới {chat_id}: {exc}")
 
 
-def _poll_github(tg: TelegramClient, state: State, config: Config) -> int:
-    gh = GitHubClient(config.gh_pat, config.gh_username)
+def _poll_user(
+    tg: TelegramClient, prefs: UserPrefs, pat: str, now: datetime
+) -> int:
+    """Quét feed của 1 user, gửi/dồn-digest theo prefs. Trả số tin đã gửi."""
+    gh = GitHubClient(pat, prefs.github_username)
     events = gh.fetch_events()
-    new_events, max_id = select_new_events(events, state.last_seen_id)
+    if not prefs.github_username:
+        prefs.github_username = gh.whoami()
 
-    # Lần chạy đầu (chưa có state): chỉ ghi mốc, KHÔNG spam lịch sử.
-    if state.last_seen_id == 0:
-        state.last_seen_id = max_id
-        print(f"[init] Lần đầu chạy, đặt last_seen_id={max_id}, không gửi lịch sử.")
+    new_events, max_id = select_new_events(events, prefs.last_seen_id)
+
+    if prefs.last_seen_id == 0:  # lần đầu: chỉ đặt mốc
+        prefs.last_seen_id = max_id
+        print(f"[init] user {prefs.chat_id}: last_seen_id={max_id}")
         return 0
 
+    quiet = in_quiet_hours(prefs, now)
     sent = 0
     for ev in new_events:
-        repo = (ev.get("repo") or {}).get("name", "")
-        if repo and state.is_muted(repo):
+        if not should_notify(prefs, ev):
             continue
         msg = map_event(ev)
         if not msg:
             continue
-        tg.send_message(msg)
-        state.digest_buffer.append(
-            {"ts": datetime.now(timezone.utc).isoformat(), "text": msg}
-        )
-        sent += 1
+        prefs.digest_buffer.append({"ts": now.isoformat(), "text": msg})
+        if not quiet:
+            tg.send_message(msg, to=prefs.chat_id)
+            sent += 1
 
-    state.last_seen_id = max_id
-    state.digest_buffer = state.digest_buffer[-_DIGEST_CAP:]
+    prefs.last_seen_id = max_id
+    prefs.digest_buffer = prefs.digest_buffer[-_DIGEST_CAP:]
     return sent
 
 
@@ -92,35 +97,43 @@ def run() -> int:
     try:
         state = store.load()
     except StateError as exc:
-        # State hỏng: cảnh báo, KHÔNG ghi đè (tránh mất mốc).
         tg.send_message(f"⚠️ Lỗi đọc state: {exc}")
         raise
 
-    # 1) Lệnh Telegram (luôn chạy, kể cả khi chưa có GH_PAT)
+    # 1) Lệnh Telegram (mọi user)
     _handle_commands(tg, state, config)
 
-    # 2) Poll GitHub (nếu đã cấu hình PAT)
-    sent = 0
-    if config.has_github:
+    # 2) Poll GitHub cho từng user có PAT khả dụng
+    now = datetime.now(timezone.utc)
+    total = 0
+    for chat_id, prefs in list(state.users.items()):
+        pat = prefs.github_pat or (config.gh_pat if prefs.is_owner else "")
+        if not pat:
+            if prefs.is_owner:
+                print("[info] owner chưa có GH_PAT — chỉ xử lý lệnh.")
+            continue
         try:
-            sent = _poll_github(tg, state, config)
+            total += _poll_user(tg, prefs, pat, now)
         except GitHubAuthError as exc:
-            tg.send_message(f"⚠️ {exc}. Hãy cập nhật secret GH_PAT.")
-            store.save(state)
-            raise
+            try:
+                tg.send_message(
+                    f"⚠️ {exc}. PAT của bạn không dùng được, hãy /setup lại.",
+                    to=chat_id,
+                )
+            except TelegramError:
+                pass
+            print(f"[warn] user {chat_id}: auth lỗi — {exc}")
         except GitHubRateLimitError as exc:
             when = (
                 datetime.fromtimestamp(exc.reset_epoch, timezone.utc).isoformat()
                 if exc.reset_epoch
                 else "?"
             )
-            print(f"[warn] Hết quota GitHub, reset lúc {when}. Bỏ qua lần này.")
-    else:
-        print("[info] Chưa có GH_PAT — chỉ xử lý lệnh Telegram.")
+            print(f"[warn] user {chat_id}: hết quota, reset {when}. Bỏ qua.")
 
     store.save(state)
-    print(f"[ok] Gửi {sent} thông báo. last_seen_id={state.last_seen_id}")
-    return sent
+    print(f"[ok] Gửi {total} thông báo cho {len(state.users)} user.")
+    return total
 
 
 def main() -> int:

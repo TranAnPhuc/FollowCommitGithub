@@ -6,7 +6,7 @@ cài python-dotenv. Trên GitHub Actions các biến đến từ Secrets.
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from .errors import ConfigError
@@ -34,10 +34,22 @@ class Config:
     gist_id: str
     gist_token: str
     gh_username: str  # có thể rỗng -> sẽ tự lấy từ /user
+    allowed_chat_ids: tuple[str, ...] = ()  # ai được /setup (ngoài owner)
+    allow_public_signup: bool = False  # true => ai cũng /setup được (cẩn thận)
+    max_users: int = 20
 
     @property
     def has_github(self) -> bool:
         return bool(self.gh_pat)
+
+    def can_register(self, chat_id: str) -> bool:
+        """chat_id có được phép đăng ký multi-user không?"""
+        cid = str(chat_id)
+        if cid == str(self.tg_chat_id):
+            return True
+        if self.allow_public_signup:
+            return True
+        return cid in self.allowed_chat_ids
 
 
 def load_config(dotenv_path: str | os.PathLike = ".env") -> Config:
@@ -61,6 +73,17 @@ def load_config(dotenv_path: str | os.PathLike = ".env") -> Config:
         if not os.environ.get("GIST_TOKEN", "").strip():
             raise ConfigError("STATE_BACKEND=gist nhưng thiếu GIST_TOKEN")
 
+    allowed = tuple(
+        c.strip()
+        for c in os.environ.get("ALLOWED_CHAT_IDS", "").split(",")
+        if c.strip()
+    )
+    allow_public = os.environ.get("ALLOW_PUBLIC_SIGNUP", "").strip().lower() in (
+        "1",
+        "true",
+        "yes",
+    )
+
     return Config(
         tg_token=tg_token,
         tg_chat_id=tg_chat_id,
@@ -69,4 +92,6 @@ def load_config(dotenv_path: str | os.PathLike = ".env") -> Config:
         gist_id=os.environ.get("GIST_ID", "").strip(),
         gist_token=os.environ.get("GIST_TOKEN", "").strip(),
         gh_username=os.environ.get("GH_USERNAME", "").strip(),
+        allowed_chat_ids=allowed,
+        allow_public_signup=allow_public,
     )

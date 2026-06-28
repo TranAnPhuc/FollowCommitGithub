@@ -19,6 +19,41 @@ SUPPORTED = {
     "ForkEvent",
 }
 
+# "kind" ngắn gọn dùng cho lệnh /mute_type. Map: event GitHub -> kind.
+KIND_LABELS = {
+    "push": "commit (push)",
+    "branch": "branch mới",
+    "tag": "tag mới",
+    "repo": "repo mới",
+    "delete": "xóa branch/tag",
+    "pr": "pull request",
+    "issue": "issue",
+    "release": "release",
+    "star": "star",
+    "fork": "fork",
+}
+ALL_KINDS = set(KIND_LABELS)
+
+
+def event_kind(ev: dict) -> str | None:
+    """Trả về 'kind' (push/branch/star...) cho lọc theo loại, hoặc None."""
+    t = ev.get("type")
+    simple = {
+        "PushEvent": "push",
+        "DeleteEvent": "delete",
+        "PullRequestEvent": "pr",
+        "IssuesEvent": "issue",
+        "ReleaseEvent": "release",
+        "WatchEvent": "star",
+        "ForkEvent": "fork",
+    }
+    if t in simple:
+        return simple[t]
+    if t == "CreateEvent":
+        rt = (ev.get("payload") or {}).get("ref_type")
+        return {"branch": "branch", "tag": "tag", "repository": "repo"}.get(rt)
+    return None
+
 
 def _repo_name(ev: dict) -> str:
     return (ev.get("repo") or {}).get("name", "?/?")

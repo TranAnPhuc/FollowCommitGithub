@@ -30,6 +30,9 @@ jobs:
         env:
           TG_TOKEN: ${{ secrets.TG_TOKEN }}
           TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
+          GH_USERNAME: ${{ secrets.GH_USERNAME }}
+          ALLOWED_CHAT_IDS: ${{ secrets.ALLOWED_CHAT_IDS }}
+          ALLOW_PUBLIC_SIGNUP: ${{ secrets.ALLOW_PUBLIC_SIGNUP }}
           STATE_BACKEND: local
         run: python -m bot.digest
       - name: Save state
