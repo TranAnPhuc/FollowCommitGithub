@@ -1,0 +1,33 @@
+name: poll-github
+
+on:
+  schedule:
+    # GitHub Actions cron tối thiểu 5 phút và thường trễ thêm vài phút.
+    - cron: "*/5 * * * *"
+  workflow_dispatch: {} # cho phép chạy tay để test
+
+# Tránh 2 lần chạy chồng nhau làm hỏng state.
+concurrency:
+  group: poll
+  cancel-in-progress: false
+
+jobs:
+  poll:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -r requirements.txt
+      - name: Run poller
+        env:
+          TG_TOKEN: ${{ secrets.TG_TOKEN }}
+          TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
+          GH_PAT: ${{ secrets.GH_PAT }}
+          GH_USERNAME: ${{ secrets.GH_USERNAME }}
+          STATE_BACKEND: gist
+          GIST_ID: ${{ secrets.GIST_ID }}
+          GIST_TOKEN: ${{ secrets.GIST_TOKEN }}
+        run: python -m bot.poll

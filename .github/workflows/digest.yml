@@ -1,0 +1,30 @@
+name: daily-digest
+
+on:
+  schedule:
+    # 13:00 UTC = 20:00 giờ VN. Đổi theo ý bạn.
+    - cron: "0 13 * * *"
+  workflow_dispatch: {}
+
+concurrency:
+  group: poll # dùng chung group với poll để không ghi state cùng lúc
+  cancel-in-progress: false
+
+jobs:
+  digest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -r requirements.txt
+      - name: Send digest
+        env:
+          TG_TOKEN: ${{ secrets.TG_TOKEN }}
+          TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
+          STATE_BACKEND: gist
+          GIST_ID: ${{ secrets.GIST_ID }}
+          GIST_TOKEN: ${{ secrets.GIST_TOKEN }}
+        run: python -m bot.digest
