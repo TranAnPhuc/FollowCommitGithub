@@ -44,16 +44,17 @@ event mới.
 
 ## Triển khai lên GitHub Actions (không cần server)
 
+State (`state.local.json`) được lưu qua **`actions/cache`** — không cần Gist,
+không phụ thuộc token nào để lưu state.
+
 1. **Tạo bot** qua [@BotFather](https://t.me/BotFather) → lấy `TG_TOKEN`.
    Lấy `TG_CHAT_ID` qua [@userinfobot](https://t.me/userinfobot).
-2. **Tạo 2 PAT** ở https://github.com/settings/tokens
-   - `GH_PAT`: scope `repo` + `read:user` (đọc events).
-   - `GIST_TOKEN`: scope `gist` (lưu state).
-3. **Tạo 1 Gist secret** trống ở https://gist.github.com → copy id trong URL → `GIST_ID`.
-4. **Push repo này lên GitHub.**
-5. Repo → **Settings → Secrets and variables → Actions** → thêm:
-   `TG_TOKEN`, `TG_CHAT_ID`, `GH_PAT`, `GH_USERNAME`, `GIST_ID`, `GIST_TOKEN`.
-6. Vào tab **Actions** → bật workflow → chạy tay `poll-github` để khởi tạo mốc.
+2. **Tạo 1 PAT** `GH_PAT` ở https://github.com/settings/tokens — scope
+   `repo` + `read:user` (đọc events).
+3. **Push repo này lên GitHub.**
+4. Repo → **Settings → Secrets and variables → Actions** → thêm 4 secret:
+   `TG_TOKEN`, `TG_CHAT_ID`, `GH_PAT`, `GH_USERNAME`.
+5. Vào tab **Actions** → bật workflow → chạy tay `poll-github` để khởi tạo mốc.
 
 ## Lệnh Telegram
 | Lệnh | Tác dụng |

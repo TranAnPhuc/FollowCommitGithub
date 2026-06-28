@@ -8,7 +8,7 @@ on:
 
 # Tránh 2 lần chạy chồng nhau làm hỏng state.
 concurrency:
-  group: poll
+  group: bot-state
   cancel-in-progress: false
 
 jobs:
@@ -21,13 +21,24 @@ jobs:
         with:
           python-version: "3.11"
       - run: pip install -r requirements.txt
+      # State (state.local.json) lưu qua cache, cuộn khóa mỗi lần chạy.
+      - name: Restore state
+        uses: actions/cache/restore@v4
+        with:
+          path: state.local.json
+          key: fgstate-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: fgstate-
       - name: Run poller
         env:
           TG_TOKEN: ${{ secrets.TG_TOKEN }}
           TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
           GH_PAT: ${{ secrets.GH_PAT }}
           GH_USERNAME: ${{ secrets.GH_USERNAME }}
-          STATE_BACKEND: gist
-          GIST_ID: ${{ secrets.GIST_ID }}
-          GIST_TOKEN: ${{ secrets.GIST_TOKEN }}
+          STATE_BACKEND: local
         run: python -m bot.poll
+      - name: Save state
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: state.local.json
+          key: fgstate-${{ github.run_id }}-${{ github.run_attempt }}
